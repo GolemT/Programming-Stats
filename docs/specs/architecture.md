@@ -79,6 +79,29 @@ Bottom-up, one vertical slice at a time, TUI last:
    [scoring.md](./scoring.md).
 6. TUI (btop-style) on top of the now-proven data layer.
 
+## Scanner project-root discovery (tsc) — Decided
+
+tsc requires a `tsconfig.json` to produce meaningful results (a standalone
+file compiles with default options only, missing the project's real
+`strict`/`lib`/path-alias settings) — unlike Biome, which can limp along
+without a config file. Resolution algorithm:
+
+- Walk upward from a starting directory (the scanned/changed file's
+  directory, or cwd) checking each level for `tsconfig.json`. Stop at the
+  **first** match — "nearest wins", same convention ESLint/Prettier use for
+  config resolution — then invoke `tsc -p <that-dir>` rather than relying
+  on cwd.
+- If none is found, stop at the repo boundary (presence of `.git`), not the
+  filesystem root — otherwise the walk can wander into unrelated parent
+  directories on disk.
+- **Monorepos (multiple independent `tsconfig.json` roots in one repo) are
+  explicitly out of scope for v1.** Nearest-wins assumes a single project
+  root per session; a repo with several sibling `tsconfig.json`s (common in
+  monorepos) isn't handled yet — see Future below.
+
+This resolves the `tsconfig.json`-discovery half of the open question
+below; *which tools are active for a session* is still open.
+
 ## TUI style — Decided (direction), Open (specifics)
 
 Lean close to **btop**: dense multi-panel layout, live-refreshing, terminal-
@@ -95,3 +118,9 @@ layout TBD once there's real data to display (see
   project/session) get declared — a config file, auto-detected from repo
   contents (e.g. presence of `biome.json`, `tsconfig.json`), or both?
 - Error handling when a scanner tool isn't installed or fails to run.
+
+## Future
+
+- Monorepo support: multiple independent `tsconfig.json` roots within one
+  repo/session, each scanned separately with findings attributed per
+  package, rather than the current single-project-root assumption.

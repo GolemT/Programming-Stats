@@ -65,6 +65,34 @@ scans very frequently). Findings:
   `tsc --watch` stays resident but only emits human-readable text, no JSON.
   **Decided for v1: plain shell-out + text parsing**, as already planned.
   Revisit tsserver only if cold-start proves to be a measured problem.
+
+  **Why tsc isn't redundant with Biome:** Biome's linter is purely
+  syntactic/AST-based — no type checker, no cross-file type inference, by
+  design (that's part of how it stays fast). tsc's diagnostics come from
+  full-program type inference: wrong argument types, incompatible
+  assignments, typo'd/missing object properties, bad return types,
+  `strictNullChecks` violations, generic constraint violations. None of
+  that is visible without a type checker, so the two tools surface
+  different bug classes rather than overlapping. (Even ESLint's "type-aware"
+  rules only get this by internally invoking the TS type checker via
+  `parserServices` — it's tsc's analysis, not an independent signal — which
+  is exactly the cost Biome opted out of.) Confirms the parsing effort is
+  worth it rather than being duplicate work.
+
+  Parsing notes for when this gets implemented: use
+  `tsc --noEmit --pretty false` — this forces the stable one-line-per
+  -diagnostic format (`file(line,col): error TSxxxx: message`) regardless
+  of TTY detection (plain `tsc` auto-formats into multi-line colorized code
+  frames on a TTY as of TS 5.x). Some diagnostics (generic type mismatches
+  especially) wrap onto indented continuation lines with no
+  `file(line,col):` prefix — parser needs to append those to the previous
+  diagnostic's message rather than treating them as new entries.
+
+  Also unlike Biome, tsc needs a real `tsconfig.json` to produce meaningful
+  output — a standalone file compiles with default options only. See
+  [architecture.md](./architecture.md#scanner-project-root-discovery-tsc--decided)
+  for the nearest-wins directory-walk resolution algorithm and the decision
+  to leave monorepos (multiple sibling `tsconfig.json`s) unsupported for v1.
 - **Clippy** — no daemon for `cargo clippy` itself. The closest thing is
   `rust-analyzer` (a different tool — the LSP server) configured to run
   Clippy on save, but that's a **push**-based model (server notifies you
